@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SOAP Inspector</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --surface: #181c27;
+    --border: #252a3a;
+    --accent: #4f8ef7;
+    --accent2: #a78bfa;
+    --green: #34d399;
+    --red: #f87171;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 13px;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  header h1 {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: .3px;
+    color: var(--text);
+  }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 6px var(--green);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .4; }
+  }
+
+  .badge {
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 99px;
+    min-width: 22px;
+    text-align: center;
+  }
+
+  .spacer { flex: 1; }
+
+  button.clear {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 4px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: all .15s;
+  }
+  button.clear:hover { border-color: var(--red); color: var(--red); }
+
+  .layout {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* Left panel — request list */
+  .list-panel {
+    width: 340px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--muted);
+    padding: 40px;
+    text-align: center;
+  }
+
+  .empty-state svg { opacity: .3; }
+  .empty-state p { font-size: 12px; line-height: 1.6; }
+
+  .req-item {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background .1s;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .req-item:hover { background: rgba(79,142,247,.06); }
+  .req-item.active { background: rgba(79,142,247,.13); border-left: 2px solid var(--accent); }
+
+  .req-item-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .method {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(79,142,247,.2);
+    color: var(--accent);
+    letter-spacing: .5px;
+    flex-shrink: 0;
+  }
+
+  .req-action {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .req-time {
+    font-size: 10px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .req-size {
+    font-size: 10px;
+    color: var(--muted);
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  /* Right panel — detail */
+  .detail-panel {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .detail-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .detail-content {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .detail-header {
+    padding: 10px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .detail-header .ts {
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    margin-left: auto;
+  }
+
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+
+  .tab {
+    padding: 8px 16px;
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+    transition: all .15s;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab:hover { color: var(--text); }
+
+  .tab-content {
+    flex: 1;
+    overflow: auto;
+    padding: 14px 16px;
+  }
+
+  pre {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.65;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  /* XML syntax highlight */
+  .xml-tag { color: #60a5fa; }
+  .xml-attr { color: #a78bfa; }
+  .xml-val { color: #34d399; }
+  .xml-comment { color: var(--muted); font-style: italic; }
+  .xml-text { color: var(--text); }
+
+  .copy-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 3px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 11px;
+    transition: all .15s;
+    margin-left: 8px;
+  }
+  .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .headers-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .headers-table tr { border-bottom: 1px solid var(--border); }
+  .headers-table td { padding: 5px 8px; vertical-align: top; }
+  .headers-table td:first-child { color: var(--accent2); width: 200px; word-break: break-all; }
+  .headers-table td:last-child { color: var(--text); word-break: break-all; }
+
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="dot" id="dot"></div>
+  <h1>SOAP Inspector</h1>
+  <span class="badge" id="count">0</span>
+  <div class="spacer"></div>
+  <button class="clear" onclick="clearAll()">Svuota</button>
+</header>
+
+<div class="layout">
+  <div class="list-panel" id="listPanel">
+    <div class="empty-state" id="emptyState">
+      <svg width="40" height="40" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+      </svg>
+      <p>In attesa di chiamate SOAP…<br/>Punta il tuo client a questo proxy.</p>
+    </div>
+  </div>
+
+  <div class="detail-panel">
+    <div class="detail-empty" id="detailEmpty">Seleziona una richiesta per ispezionarla</div>
+    <div class="detail-content" id="detailContent" style="display:none">
+      <div class="detail-header">
+        <span class="method" id="dMethod">POST</span>
+        <span id="dAction" style="font-size:12px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+        <span class="ts" id="dTs"></span>
+      </div>
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab('body')">Body XML</div>
+        <div class="tab" onclick="switchTab('headers')">Headers</div>
+        <div class="tab" onclick="switchTab('raw')">Raw</div>
+      </div>
+      <div class="tab-content" id="tabBody">
+        <button class="copy-btn" onclick="copyBody()">Copia</button>
+        <pre id="bodyPre"></pre>
+      </div>
+      <div class="tab-content" id="tabHeaders" style="display:none">
+        <table class="headers-table" id="headersTable"></table>
+      </div>
+      <div class="tab-content" id="tabRaw" style="display:none">
+        <button class="copy-btn" onclick="copyRaw()">Copia</button>
+        <pre id="rawPre"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const requests = [];
+let selected = null;
+let activeTab = 'body';
+
+// --- SSE live feed ---
+const es = new EventSource('/__inspector/stream');
+es.onmessage = (e) => {
+  const msg = JSON.parse(e.data);
+  if (msg.type === 'request') {
+    requests.unshift(msg.entry);
+    if (requests.length > 200) requests.pop();
+    renderList();
+  } else if (msg.type === 'clear') {
+    requests.length = 0;
+    selected = null;
+    renderList();
+    showDetail(null);
+  }
+};
+es.onopen = () => document.getElementById('dot').style.background = 'var(--green)';
+es.onerror = () => document.getElementById('dot').style.background = 'var(--red)';
+
+// --- Load existing on start ---
+fetch('/__inspector/requests')
+  .then(r => r.json())
+  .then(data => {
+    data.forEach(r => requests.push(r));
+    renderList();
+  });
+
+// --- Render list ---
+function renderList() {
+  const panel = document.getElementById('listPanel');
+  const empty = document.getElementById('emptyState');
+  document.getElementById('count').textContent = requests.length;
+
+  // Remove existing items (not emptyState)
+  [...panel.querySelectorAll('.req-item')].forEach(el => el.remove());
+
+  if (requests.length === 0) {
+    empty.style.display = 'flex';
+    return;
+  }
+  empty.style.display = 'none';
+
+  requests.forEach((req, i) => {
+    const action = extractAction(req.body) || req.url.split('/').pop().split('?')[0] || 'SOAP Request';
+    const size = formatBytes(req.body.length);
+    const time = formatTime(req.timestamp);
+
+    const el = document.createElement('div');
+    el.className = 'req-item' + (selected === req.id ? ' active' : '');
+    el.innerHTML = `
+      <div class="req-item-top">
+        <span class="method">${req.method}</span>
+        <span class="req-action" title="${action}">${action}</span>
+        <span class="req-size">${size}</span>
+      </div>
+      <div class="req-time">${time}</div>
+    `;
+    el.onclick = () => selectRequest(req.id);
+    panel.appendChild(el);
+  });
+}
+
+function selectRequest(id) {
+  selected = id;
+  const req = requests.find(r => r.id === id);
+  renderList();
+  showDetail(req);
+}
+
+function showDetail(req) {
+  document.getElementById('detailEmpty').style.display = req ? 'none' : 'flex';
+  document.getElementById('detailContent').style.display = req ? 'flex' : 'none';
+  if (!req) return;
+
+  document.getElementById('dMethod').textContent = req.method;
+  document.getElementById('dAction').textContent = extractAction(req.body) || req.url;
+  document.getElementById('dTs').textContent = new Date(req.timestamp).toLocaleTimeString('it-IT', { hour12: false, fractionalSecondDigits: 3 });
+
+  document.getElementById('bodyPre').innerHTML = highlightXML(formatXML(req.body));
+  document.getElementById('rawPre').textContent = req.body;
+
+  const table = document.getElementById('headersTable');
+  table.innerHTML = Object.entries(req.headers).map(([k, v]) =>
+    `<tr><td>${k}</td><td>${v}</td></tr>`
+  ).join('');
+}
+
+function switchTab(name) {
+  activeTab = name;
+  ['body', 'headers', 'raw'].forEach(t => {
+    document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1)).style.display = t === name ? 'block' : 'none';
+  });
+  document.querySelectorAll('.tab').forEach((el, i) => {
+    el.classList.toggle('active', ['body','headers','raw'][i] === name);
+  });
+}
+
+function clearAll() {
+  fetch('/__inspector/requests', { method: 'DELETE' });
+}
+
+function copyBody() {
+  const req = requests.find(r => r.id === selected);
+  if (req) navigator.clipboard.writeText(formatXML(req.body));
+}
+function copyRaw() {
+  const req = requests.find(r => r.id === selected);
+  if (req) navigator.clipboard.writeText(req.body);
+}
+
+// --- Helpers ---
+function extractAction(body) {
+  if (!body) return null;
+  // Try SOAPAction from body element name
+  const m = body.match(/<(?:[a-z0-9_]+:)?Body[^>]*>\s*<(?:[a-z0-9_]+:)?([A-Za-z0-9_]+)/i);
+  return m ? m[1] : null;
+}
+
+function formatBytes(n) {
+  if (n < 1024) return n + ' B';
+  return (n / 1024).toFixed(1) + ' KB';
+}
+
+function formatTime(ts) {
+  return new Date(ts).toLocaleTimeString('it-IT', { hour12: false, fractionalSecondDigits: 3 });
+}
+
+function formatXML(xml) {
+  if (!xml) return '';
+  try {
+    let indent = 0;
+    return xml
+      .replace(/>\s*</g, '><')
+      .replace(/(<\/?)([^>]+)(>)/g, (_, open, content, close) => {
+        if (open === '</') indent -= 2;
+        const line = ' '.repeat(Math.max(0, indent)) + open + content + close;
+        if (open === '<' && !content.startsWith('/') && !content.endsWith('/')) indent += 2;
+        return line + '\n';
+      })
+      .trim();
+  } catch {
+    return xml;
+  }
+}
+
+function highlightXML(xml) {
+  return xml
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="xml-comment">$1</span>')
+    .replace(/(&lt;\/?[\w:.-]+)([\s\S]*?)(&gt;)/g, (_, tag, attrs, close) => {
+      const styledAttrs = attrs.replace(/([\w:.-]+)=(&quot;[^&]*&quot;|'[^']*')/g,
+        '<span class="xml-attr">$1</span>=<span class="xml-val">$2</span>');
+      return `<span class="xml-tag">${tag}</span>${styledAttrs}<span class="xml-tag">${close}</span>`;
+    });
+}
+</script>
+</body>
+</html>
